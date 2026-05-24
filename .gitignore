@@ -1,0 +1,11 @@
+node_modules
+.dev.vars
+.wrangler
+dist
+*.log
+.DS_Store
+coverage
+
+# Internal planning + agent instructions — not for public consumption
+.planning/
+CLAUDE.md

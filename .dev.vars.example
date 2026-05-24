@@ -1,0 +1,11 @@
+# Per-project Supabase anon keys for local development.
+#
+# Naming rule: SUPABASE_ANON_KEY_<project.name uppercased>
+#   - The project's `name` field in wrangler.jsonc vars.PROJECTS is uppercased
+#     and appended to SUPABASE_ANON_KEY_ to form the secret name.
+#   - Example: project name "InvoiceGenerator" -> SUPABASE_ANON_KEY_INVOICEGENERATOR
+#
+# Copy this file to .dev.vars (gitignored) and fill in real keys for `wrangler dev`.
+# For production, set each key via: wrangler secret put SUPABASE_ANON_KEY_<NAME>
+
+SUPABASE_ANON_KEY_INVOICEGENERATOR="your-supabase-anon-key-here"

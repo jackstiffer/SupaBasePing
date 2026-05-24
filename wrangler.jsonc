@@ -1,0 +1,28 @@
+{
+	"name": "cf-supabaseping",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-04-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	// Keep workers.dev subdomain active so the manual fetch handler (CORE-03) is reachable for testing
+	"workers_dev": true,
+	// Daily cron at midnight UTC — pings each configured Supabase project (CORE-01)
+	"triggers": {
+		"crons": [
+			"0 0 * * *"
+		]
+	},
+	// Multi-project config (CONF-01). Each entry: { name, url, table }.
+	// Anon keys live in per-project secrets named SUPABASE_ANON_KEY_<NAME_UPPERCASE> (CONF-02).
+	// Adding a project = append entry here + set the matching secret + redeploy (CONF-03).
+	"vars": {
+		"PROJECTS": [
+			{
+				"name": "InvoiceGenerator",
+				"url": "https://zhrzrfgutdftejlimiow.supabase.co",
+				"table": "profiles"
+			}
+		]
+	}
+}
