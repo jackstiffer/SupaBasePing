@@ -7,10 +7,10 @@
 	],
 	// Keep workers.dev subdomain active so the manual fetch handler (CORE-03) is reachable for testing
 	"workers_dev": true,
-	// Daily cron at midnight UTC — pings each configured Supabase project (CORE-01)
+	// Hourly cron — 24 runs/day, each fires CALLS_PER_RUN pings per project (CORE-01)
 	"triggers": {
 		"crons": [
-			"0 0 * * *"
+			"0 * * * *"
 		]
 	},
 	// Multi-project config (CONF-01). Each entry: { name, url, table }.
@@ -22,6 +22,11 @@
 				"name": "InvoiceGenerator",
 				"url": "https://zhrzrfgutdftejlimiow.supabase.co",
 				"table": "profiles"
+			},
+			{
+				"name": "TitleDrop",
+				"url": "https://updjjelxdwowjbfhwugr.supabase.co",
+				"table": "keepalive"
 			}
 		]
 	}

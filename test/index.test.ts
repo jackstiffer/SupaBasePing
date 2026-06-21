@@ -51,12 +51,11 @@ describe("fetch handler", () => {
 	});
 
 	it("returns 200 JSON with ok:false when any project fails", async () => {
-		let call = 0;
-		const fetchMock = vi.fn(async () => {
-			call += 1;
-			return call === 1
-				? new Response("", { status: 200 })
-				: new Response("", { status: 500 });
+		// Route by URL: Foo succeeds, Bar fails — independent of call order/count.
+		const fetchMock = vi.fn(async (url: string) => {
+			return url.includes("bar.supabase.co")
+				? new Response("", { status: 500 })
+				: new Response("", { status: 200 });
 		});
 		vi.stubGlobal("fetch", fetchMock);
 		// Silence the failure log
@@ -97,7 +96,8 @@ describe("scheduled handler", () => {
 		expect(captured).toHaveLength(1);
 		await captured[0];
 
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		// 1 project × 5 calls/run
+		expect(fetchMock).toHaveBeenCalledTimes(5);
 	});
 
 	it("logs summary line including ok/total counts", async () => {

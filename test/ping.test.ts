@@ -130,7 +130,10 @@ describe("pingAll", () => {
 		expect(results).toHaveLength(2);
 		expect(results[0].ok).toBe(true);
 		expect(results[1].ok).toBe(true);
-		expect(fetchMock).toHaveBeenCalledTimes(2);
+		// 2 projects × 5 calls/run
+		expect(fetchMock).toHaveBeenCalledTimes(10);
+		expect(results[0].attempts).toBe(5);
+		expect(results[0].succeeded).toBe(5);
 	});
 
 	it("reports missing-secret failure without calling fetch", async () => {
@@ -152,15 +155,16 @@ describe("pingAll", () => {
 		expect(results[1].ok).toBe(false);
 		expect(results[1].reason).toContain("missing secret SUPABASE_ANON_KEY_");
 		expect(results[1].reason).toContain("BAR");
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		// Only Foo is pinged (5 calls); Bar short-circuits on missing secret
+		expect(fetchMock).toHaveBeenCalledTimes(5);
 	});
 
 	it("isolates failures — one project failing does not block siblings", async () => {
-		let call = 0;
-		const fetchMock = vi.fn(async () => {
-			call += 1;
-			if (call === 1) return new Response("", { status: 200 });
-			throw new TypeError("network down");
+		// Route by URL so the assertion is independent of call order/count:
+		// Foo always succeeds, Bar always fails.
+		const fetchMock = vi.fn(async (url: string) => {
+			if (url.includes("bar.supabase.co")) throw new TypeError("network down");
+			return new Response("", { status: 200 });
 		});
 		vi.stubGlobal("fetch", fetchMock);
 

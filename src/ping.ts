@@ -14,11 +14,17 @@ export interface ProjectConfig {
 
 export interface PingResult {
 	name: string;
-	ok: boolean;
-	status?: number; // HTTP status when a response was received
+	ok: boolean; // true only when every attempt this run returned 2xx
+	status?: number; // HTTP status (first failing attempt when !ok)
 	reason?: string; // failure reason when !ok
-	durationMs: number;
+	attempts?: number; // pings fired this run (CALLS_PER_RUN; 0 if secret missing)
+	succeeded?: number; // how many of those returned 2xx
+	durationMs: number; // summed across all attempts
 }
+
+// ponytail: 5 calls per project per run to generate activity, not just 1
+// keep-alive ping. Bump this if you want more calls/run.
+const CALLS_PER_RUN = 5;
 
 /**
  * Ping a single Supabase project via PostgREST.
@@ -93,14 +99,47 @@ export async function pingProject(
 }
 
 /**
+ * Fire CALLS_PER_RUN pings at one project and aggregate them into a single
+ * PingResult. ok=true only if every attempt returned 2xx; on any failure the
+ * status/reason come from the first failing attempt. A missing secret resolves
+ * to a failure WITHOUT calling fetch.
+ *
+ * Never throws (pingProject never throws).
+ */
+async function pingProjectRepeated(project: ProjectConfig, env: Env): Promise<PingResult> {
+	const secretKey = `SUPABASE_ANON_KEY_${project.name.toUpperCase()}` as const;
+	const anonKey = (env as unknown as Record<string, string | undefined>)[secretKey];
+
+	if (!anonKey) {
+		return { ok: false, name: project.name, reason: `missing secret ${secretKey}`, attempts: 0, succeeded: 0, durationMs: 0 };
+	}
+
+	const attempts = await Promise.all(
+		Array.from({ length: CALLS_PER_RUN }, () => pingProject(project, anonKey))
+	);
+
+	const succeeded = attempts.filter((a) => a.ok).length;
+	const durationMs = attempts.reduce((sum, a) => sum + a.durationMs, 0);
+	const firstFail = attempts.find((a) => !a.ok);
+
+	return {
+		ok: succeeded === attempts.length,
+		name: project.name,
+		status: firstFail?.status ?? attempts[0].status,
+		reason: firstFail?.reason,
+		attempts: attempts.length,
+		succeeded,
+		durationMs,
+	};
+}
+
+/**
  * Multi-project orchestrator.
  *
- * Reads env.PROJECTS and, for each project, looks up its anon key via
- * env[`SUPABASE_ANON_KEY_${name.toUpperCase()}`]. Pings every project in
- * parallel via Promise.allSettled — one failure does not block siblings.
- * A missing secret resolves to a failure PingResult WITHOUT calling fetch.
- *
- * Logs every failure via console.error. Returns results in project order.
+ * Reads env.PROJECTS and pings every project in parallel; each project gets
+ * CALLS_PER_RUN pings (see pingProjectRepeated). One project failing does not
+ * block siblings. Logs every failure via console.error. Returns one aggregated
+ * result per project, in project order.
  */
 export async function pingAll(env: Env): Promise<PingResult[]> {
 	const projects = env.PROJECTS;
@@ -108,45 +147,12 @@ export async function pingAll(env: Env): Promise<PingResult[]> {
 		return [];
 	}
 
-	const promises: Promise<PingResult>[] = projects.map((project) => {
-		const secretKey = `SUPABASE_ANON_KEY_${project.name.toUpperCase()}` as const;
-		const anonKey = (env as unknown as Record<string, string | undefined>)[secretKey];
-
-		if (!anonKey) {
-			return Promise.resolve<PingResult>({
-				ok: false,
-				name: project.name,
-				reason: `missing secret ${secretKey}`,
-				durationMs: 0,
-			});
-		}
-
-		return pingProject(project, anonKey);
-	});
-
-	const settled = await Promise.allSettled(promises);
-
-	const results: PingResult[] = settled.map((entry, idx) => {
-		if (entry.status === "fulfilled") {
-			return entry.value;
-		}
-		// Defensive fallback — pingProject never rejects, but if it ever does
-		// we still want a PingResult shape rather than a thrown error.
-		const project = projects[idx];
-		const reason =
-			(entry.reason as { message?: string } | undefined)?.message ?? String(entry.reason);
-		return {
-			ok: false,
-			name: project.name,
-			reason,
-			durationMs: 0,
-		};
-	});
+	const results = await Promise.all(projects.map((project) => pingProjectRepeated(project, env)));
 
 	for (const result of results) {
 		if (!result.ok) {
 			const reason = result.reason ?? (result.status !== undefined ? `HTTP ${result.status}` : "unknown");
-			console.error(`[ping] ${result.name} failed: ${reason}`);
+			console.error(`[ping] ${result.name} failed: ${reason} (${result.succeeded ?? 0}/${result.attempts ?? 0} ok)`);
 		}
 	}
 
