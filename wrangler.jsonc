@@ -27,6 +27,11 @@
 				"name": "TitleDrop",
 				"url": "https://updjjelxdwowjbfhwugr.supabase.co",
 				"table": "keepalive"
+			},
+			{
+				"name": "SongAnalyser",
+				"url": "https://vqbbinaruuqmirdsfbot.supabase.co",
+				"table": "keepalive"
 			}
 		]
 	}
